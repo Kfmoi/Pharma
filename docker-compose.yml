@@ -1,0 +1,62 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: pharmacore
+      POSTGRES_USER: pharmacore
+      POSTGRES_PASSWORD: pharmacore
+    ports:
+      - "5432:5432"
+    volumes:
+      - pharmacore-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pharmacore"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: pharmacore
+      DB_USER: pharmacore
+      DB_PASSWORD: pharmacore
+      JWT_SECRET: ${JWT_SECRET:-change-this-dev-secret-change-this-dev-secret}
+      CORS_ALLOWED_ORIGINS: http://localhost:3000
+      DEMO_DATA_ENABLED: ${DEMO_DATA_ENABLED:-false}
+      DOCUMENTS_DIR: /data/documents
+    ports:
+      - "8080:8080"
+    volumes:
+      - pharmacore-documents:/data/documents
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:8080
+        NEXT_PUBLIC_AI_SERVICE_URL: http://localhost:8000
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+
+  ai-service:
+    build: ./ai-service
+    environment:
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:?ANTHROPIC_API_KEY must be set}
+      BACKEND_URL: http://backend:8080
+      CORS_ALLOWED_ORIGINS: '["http://localhost:3000"]'
+    ports:
+      - "8000:8000"
+    depends_on:
+      - backend
+
+volumes:
+  pharmacore-postgres-data:
+  pharmacore-documents:
